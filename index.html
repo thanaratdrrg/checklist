@@ -576,6 +576,33 @@
   #setup p{color:var(--sub);font-size:14px;line-height:1.5;margin:0 0 14px}
   #setup input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:12px;font-size:15px}
   @media (display-mode: standalone){ .wrap{padding-top:calc(22px + env(safe-area-inset-top))} }
+
+  .gtog{display:inline-flex;gap:2px;padding:3px;border-radius:14px;background:var(--glass);border:1px solid var(--edge);margin:4px 0 10px}
+  .gtog button{border:0;background:none;padding:7px 14px;border-radius:11px;font:inherit;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+  .gtog button.on{background:var(--ink);color:var(--bg,#fff)}
+  .phbtns{display:flex;gap:8px;align-items:center}
+  .impbtn{border:1px solid var(--edge);background:var(--glass);border-radius:14px;padding:0 14px;height:40px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .minechip{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#fde68a;color:#7a4b00;vertical-align:middle;margin-left:4px}
+  .catrow.mine summary .cname::after{content:'ฉันต้องทำ';white-space:nowrap;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#fde68a;color:#7a4b00;margin-left:8px}
+  .gcat.mine .gname span:last-child::after{content:' · ฉันต้องทำ';color:#b45309;font-weight:700}
+  .gbar.mine{box-shadow:inset 0 0 0 2px #f59e0b}
+  .impdrop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px 12px;border:1.5px dashed var(--hair2);border-radius:18px;cursor:pointer;text-align:center;margin-bottom:12px}
+  .impdrop.over{border-color:var(--ink);background:var(--glass)}
+  .impdrop small{color:var(--ink2)}
+  .imperr{padding:14px;border-radius:14px;background:rgba(220,38,38,.08);color:#b91c1c;font-size:14px}
+  .impsum{font-size:13px;color:var(--ink2);margin:0 0 8px}
+  .impsum b{color:var(--ink);font-size:15px}
+  .implist{max-height:46vh;overflow:auto;border:1px solid var(--hair2);border-radius:14px;padding:4px 8px}
+  .impcat{font-size:12px;font-weight:700;color:var(--ink2);padding:10px 2px 4px;position:sticky;top:-4px;background:var(--sheetbg,var(--bg,#fff))}
+  .improw{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--hair2)}
+  .improw.off{opacity:.45}
+  .improw input[type=checkbox]{margin-top:8px;width:18px;height:18px;flex:none}
+  .improw .imain{flex:1;min-width:0}
+  .improw .iname{width:100%;border:0;background:none;font:inherit;font-size:14px;color:var(--ink);padding:4px 0}
+  .improw small{display:block;color:var(--ink2);font-size:12px}
+  .improw .okc{color:#15803d}
+  .improw .iteam{flex:none;max-width:110px;font:inherit;font-size:12px;padding:6px;border-radius:10px;border:1px solid var(--hair2);background:var(--glass);color:var(--ink)}
+  .improw .iteam.mine{background:#fde68a;color:#7a4b00;border-color:#f59e0b}
 </style>
 
 
@@ -1357,6 +1384,273 @@ async function savePreview(){
 function isOff(d){ return (S.data.holidays||[]).includes(d); }
 function isNonWork(d){ const w=dow(d); return w===0||w===6||isOff(d); }
 function workDays(s,e){ const o=[]; if(!s||!e||e<s) return o; for(let d=s,g=0; d<=e&&g<400; d=addDays(d,1),g++) if(!isOff(d)) o.push(d); return o; }
+/* ================= ทีมในแผนงาน + นำเข้าตารางแผนงาน ================= */
+// ทีมเก็บไว้ในช่อง area แบบ "👤 Designer" หรือ "👤 Designer · Master Bedroom" (ใช้ได้กับหลังบ้านเดิม)
+const MY_TEAM = 'Designer';
+const TEAM_ORDER = ['Designer','สถาปัตย์','เฟอร์','Supplier'];
+function teamOf(p){ const m = String(p.area||'').match(/^👤\s*([^·]+?)\s*(?:·|$)/); return m ? m[1].trim() : ''; }
+function areaOf(p){ return String(p.area||'').replace(/^👤\s*[^·]+?\s*(?:·\s*|$)/, '').trim(); }
+function mkArea(team, area){ team = String(team||'').trim(); area = String(area||'').trim(); return team ? '👤 '+team+(area?' · '+area:'') : area; }
+function normTeam(t){
+  t = String(t||'').trim(); if (!t) return '';
+  const l = t.toLowerCase();
+  if (/designer|ดีไซ/.test(l)) return 'Designer';
+  if (/supplier|ซัพ/.test(l)) return 'Supplier';
+  if (/สถาปัต|ถาปั|arch/.test(l)) return 'สถาปัตย์';
+  if (/เฟ|อร์|furn/.test(l)) return 'เฟอร์';
+  return t;
+}
+function teamLabel(t){ return t ? t : 'ไม่ระบุทีม'; }
+function areaTxt(p){ const t = teamOf(p), a = areaOf(p); return [t?'👤 '+t:'', a].filter(Boolean).join(' · '); }
+function groupBy(){ return S.groupBy || (()=>{ try{ return localStorage.getItem('gby')||'cat'; }catch(e){ return 'cat'; } })(); }
+function setGroupBy(v){ S.groupBy = v; try{ localStorage.setItem('gby', v); }catch(e){} render(); }
+function planGroups(D){
+  if (groupBy()==='team'){
+    const ts = [...new Set(D.map(x=>teamOf(x.p)))];
+    ts.sort((a,b)=>{ const ia = a ? (TEAM_ORDER.indexOf(a)+1||90) : 99, ib = b ? (TEAM_ORDER.indexOf(b)+1||90) : 99; return ia-ib || a.localeCompare(b); });
+    return ts.map(t => ({ key:'t:'+t, label: teamLabel(t), mine: t===MY_TEAM, items: D.filter(x=>teamOf(x.p)===t) }));
+  }
+  const cats = (S.data.planCats||[]).filter(c => D.some(x=>x.p.cat===c));
+  D.forEach(x => { if (x.p.cat && cats.indexOf(x.p.cat)<0) cats.push(x.p.cat); });
+  if (D.some(x=>!x.p.cat)) cats.push('');
+  return cats.map(c => ({ key:c, label: catName(c), mine:false, items: D.filter(x=>(x.p.cat||'')===c) }));
+}
+function groupToggleHtml(){
+  const g = groupBy();
+  return `<div class="gtog" role="group" aria-label="จัดกลุ่มแผนงาน"><button class="${g==='cat'?'on':''}" data-gby="cat">ตามหมวด</button><button class="${g==='team'?'on':''}" data-gby="team">ตามทีม</button></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-gby]'); if (b){ setGroupBy(b.dataset.gby); } });
+function mineChip(p){ return teamOf(p)===MY_TEAM && groupBy()!=='team' ? '<span class="minechip">ฉันต้องทำ</span>' : ''; }
+
+/* ---------- โหลดไลบรารีอ่านไฟล์ (โหลดเฉพาะตอนใช้) ---------- */
+function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="'+src+'"]')) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('โหลดตัวอ่านไฟล์ไม่ได้ เช็กอินเทอร์เน็ต')); document.head.appendChild(s); }); }
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFJS_W = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const XLSXJS = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+
+/* ข้อความไทยใน PDF จาก Google Sheets: pdf.js มักเอาตัวอักษรต้นบรรทัดถัดไปไปต่อท้ายชิ้นก่อนหน้า → ย้ายกลับ */
+const TH = /[฀-๿]/, THM = /[ัิ-ฺ็-๎]/;
+function thClusters(s){ const r = []; for (const ch of s){ if (THM.test(ch) && r.length) r[r.length-1] += ch; else r.push(ch); } return r; }
+function pdfItemsToLines(raw){
+  // raw: [{x,y,w,text}] ตามลำดับในไฟล์
+  const its = raw.map((i, k) => ({ x: i.x, y: i.y, w: i.w, text: i.text, k }));
+  const cnt = {}; its.forEach(i => { if (i.text.trim()) { const r = Math.round(i.x); cnt[r] = (cnt[r]||0) + 1; } });
+  const edges = Object.keys(cnt).map(Number).filter(x => cnt[x] >= 3).sort((a,b)=>a-b).filter((x, j, a) => j === 0 || x - a[j-1] > 12 && !a.some(y => y < x && x - y <= 12));
+  const sameLine = (a, b) => Math.abs(a.y - b.y) < 2.5;
+  const real = its.filter(i => i.text.trim());
+  real.forEach((i, idx) => {
+    if (!TH.test(i.text[0]) || THM.test(i.text[0])) return;
+    const L = edges.filter(e => e <= i.x + 0.5).pop(); if (L == null) return;
+    const d = i.x - L; if (d < 2 || d > 12) return;
+    if (real.some(o => o !== i && sameLine(o, i) && o.x >= L - 0.5 && o.x < i.x - 0.5)) return;
+    const p = real[idx-1]; if (!p || sameLine(p, i) || !TH.test(p.text.slice(-1))) return;
+    const nx = edges.find(e => e > L); if (p.x < L - 1 || (nx != null && p.x >= nx - 1)) return;
+    const cl = thClusters(p.text), k = Math.max(1, Math.round(d / 3.7)); if (cl.length <= k) return;
+    i.text = cl.slice(-k).join('') + i.text; p.text = cl.slice(0, -k).join('');
+  });
+  const keep = real.filter(i => i.text.trim()).sort((a,b) => a.y-b.y || a.x-b.x);
+  const lines = [];
+  keep.forEach(i => { const L = lines.find(l => Math.abs(l.y - i.y) < 2.5); if (L) L.items.push(i); else lines.push({ y: i.y, items: [i] }); });
+  lines.forEach(L => {
+    L.items.sort((a,b)=>a.x-b.x);
+    const m = [];
+    L.items.forEach(i => { const p = m[m.length-1];
+      const solo = t => /^([xX]|\d+)$/.test(t.trim());
+      const g = p ? i.x - (p.x + p.w) : 99;
+      if (p && !solo(i.text) && !solo(p.text) && g < 13) {
+        const a = p.text.slice(-1), b = i.text[0], bothTh = TH.test(a) && TH.test(b), mixed = (TH.test(a) && /[A-Za-z0-9]/.test(b)) || (/[A-Za-z0-9]/.test(a) && TH.test(b));
+        p.text += (bothTh || (!mixed && g < 2.2)) ? i.text : ' ' + i.text; p.w = Math.max(p.w, i.x + i.w - p.x);
+      } else m.push({ x: i.x, w: i.w, text: i.text }); });
+    L.items = m.map(i => ({ x: i.x, text: thTidy(i.text) })).filter(i => i.text);
+  });
+  return lines.sort((a,b)=>a.y-b.y);
+}
+function thTidy(s){
+  s = String(s).replace(/\s+/g, ' ').trim();
+  let prev; do { prev = s; s = s.replace(/([฀-๿]) ([฀-๿])/g, '$1$2'); } while (s !== prev);
+  return s.replace(/ ?, ?/g, ', ').replace(/ ?\+ ?/g, ' + ').replace(/\( /g, '(').replace(/ \)/g, ')').replace(/,\s*$/,'').trim();
+}
+/* อ่าน PDF → บรรทัด [{y, items:[{x,text}]}] */
+async function pdfLines(buf){
+  await loadScript(PDFJS);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_W;
+  const doc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  const out = [];
+  for (let pn = 1; pn <= doc.numPages; pn++){
+    const page = await doc.getPage(pn), vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    pdfItemsToLines(tc.items.map(i => ({ x: i.transform[4], y: (pn-1)*10000 + vp.height - i.transform[5], w: i.width, text: i.str }))).forEach(L => out.push(L));
+  }
+  return out;
+}
+/* อ่าน Excel/CSV → บรรทัด (x = เลขคอลัมน์ × 10) */
+async function sheetLines(buf, name){
+  await loadScript(XLSXJS);
+  const wb = window.XLSX.read(buf, { type: 'array', cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+  return rows.map((r, ri) => ({ y: ri, items: r.map((v, ci) => ({ x: ci*10, text: String(v==null?'':v).replace(/\s+/g,' ').trim() })).filter(i => i.text) })).filter(L => L.items.length);
+}
+
+/* ตีความตาราง: หัวคอลัมน์ List / Team / Status / Week + เลขสัปดาห์ 1..N + เครื่องหมาย X */
+const MONTHS_EN = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+const MONTHS_TH = ['ม.ค','ก.พ','มี.ค','เม.ย','พ.ค','มิ.ย','ก.ค','ส.ค','ก.ย','ต.ค','พ.ย','ธ.ค'];
+const MONTHS_THF = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+function monthIdx(s){ s = String(s).toLowerCase().trim();
+  let i = MONTHS_EN.findIndex(m => s===m || (s.length>=3 && m.startsWith(s))); if (i>=0) return i;
+  i = MONTHS_THF.findIndex(m => s===m); if (i>=0) return i;
+  return MONTHS_TH.findIndex(m => s.replace(/\./g,'')===m.replace(/\./g,'')); }
+function parsePlanLines(lines){
+  // 1) หาแถวเลขสัปดาห์ (เลขเรียง 1,2,3,… อย่างน้อย 4 ช่อง)
+  let hi = -1, weeks = null;
+  for (let i = 0; i < lines.length && i < 40; i++){
+    const nums = lines[i].items.filter(t => /^\d{1,2}$/.test(t.text)).map(t => ({ n: Number(t.text), x: t.x }));
+    const run = []; nums.forEach(t => { if (t.n === run.length+1) run.push(t); });
+    if (run.length >= 4 && (!weeks || run.length > weeks.length)){ weeks = run; hi = i; }
+  }
+  if (!weeks) throw new Error('ไม่เจอแถวเลขสัปดาห์ (1, 2, 3, …) ในตาราง');
+  const gap = (weeks[weeks.length-1].x - weeks[0].x) / (weeks.length-1);
+  const head = lines.slice(Math.max(0, hi-3), hi+1).flatMap(l => l.items);
+  const find = re => { const t = head.find(i => re.test(i.text)); return t ? t.x : null; };
+  const xList = find(/^(list|รายการ|งาน)$/i), xTeam = find(/^(team|ทีม|ผู้รับผิดชอบ)$/i), xStat = find(/^(status|สถานะ)$/i), xWeek = find(/^(week|สัปดาห์|จำนวนสัปดาห์)$/i);
+  const firstMonth = head.map(i => monthIdx(i.text)).find(m => m >= 0);
+  const xFirstWk = weeks[0].x - gap/2;
+  const tz0 = xTeam == null ? null : xList != null ? Math.max(xList + 0.5, xTeam - 12) : xTeam - 12;
+  const tz1 = xStat != null ? xStat - 2 : xWeek != null ? xWeek - 2 : xFirstWk;
+  const sz1 = xWeek != null ? xWeek - 2 : xFirstWk;
+  const wkOf = x => { let best = null, bd = 1e9; weeks.forEach(w => { const d = Math.abs(w.x - x); if (d < bd){ bd = d; best = w.n; } }); return bd <= gap*0.75 ? best : null; };
+  const out = []; let cat = '', last = null, prevCat = '', catLine = -1;
+  for (let i = hi+1; i < lines.length; i++){
+    const its = lines[i].items;
+    const ws = [], nm = [], tm = [], st = [];
+    its.forEach(t => {
+      if (t.x >= xFirstWk - 1 && /^[xX✓✔●■•]$/.test(t.text)) { const w = wkOf(t.x); if (w) ws.push(w); return; }
+      if (t.x >= xFirstWk - 1) return;
+      if (tz0 != null && t.x >= tz0 && t.x < tz1) { tm.push(t.text); return; }
+      if (xStat != null && t.x >= tz1 && t.x < sz1) { st.push(t.text); return; }
+      if (xWeek != null && t.x >= sz1 - 1 && t.x < xFirstWk) return;
+      if (tz0 == null || t.x < tz0) nm.push(t.text);
+    });
+    const name = nm.join(' ').trim(), team = normTeam(tm.join(' ')), done = st.some(s => /done|เสร็จ|ครบ|✓/i.test(s));
+    if (!name && !ws.length) continue;
+    if (!ws.length && !team && name && last && /^[(\[]/.test(name)) { last.name += ' ' + name; continue; }   // บรรทัดต่อของชื่องาน
+    if (!ws.length && !team) { prevCat = cat; cat = name; catLine = i; last = null; continue; }   // หัวข้อหมวด
+    if (catLine === i-1 && (!name || /^[(\[]/.test(name))) { last = { cat: prevCat, name: (cat + ' ' + name).trim(), team, done, weeks: ws.slice() }; out.push(last); cat = prevCat; catLine = -1; continue; }   // ชื่องานยาว 2 บรรทัด
+    if (!name && last) { ws.forEach(w => last.weeks.push(w)); continue; }
+    last = { cat, name, team, done, weeks: ws.slice() }; out.push(last);
+  }
+  out.forEach(t => { t.weeks = [...new Set(t.weeks)].sort((a,b)=>a-b); });
+  if (!out.length) throw new Error('อ่านตารางได้ แต่ไม่เจอรายการงานที่มีเครื่องหมาย X');
+  return { tasks: out, firstMonth: firstMonth == null ? -1 : firstMonth, nWeeks: weeks.length };
+}
+/* สัปดาห์ที่ติดกัน → ช่วงเดียว ถ้ามีช่องว่างคั่น → แยกเป็นหลายช่วง */
+function weekRuns(ws){ const r = []; ws.forEach(w => { const L = r[r.length-1]; if (L && w === L[1]+1) L[1] = w; else r.push([w,w]); }); return r; }
+function wkStart(w1, n){ return addDays(w1, 7*(n-1)); }
+function wkEnd(w1, n){ return addDays(w1, 7*(n-1)+5); }   // จันทร์ → เสาร์
+function nextMondayOfMonth(m){
+  const t = S.data.today, y0 = Number(t.slice(0,4));
+  for (const y of [y0, y0+1]){ let d = ymdUTC(y, m+1, 1); while (dow(d) !== 1) d = addDays(d, 1); if (d >= addDays(t, -60)) return d; }
+  return t;
+}
+const CAT_EMOJI = [[/รื้อ/,'🔨'],[/ซ่อม/,'🛠️'],[/ผนัง|ทาสี/,'🧱'],[/กระเบื้อง|ห้องน้ำ|สุขภัณฑ์/,'🚿'],[/ประปา/,'💧'],[/ไฟฟ้า|ไฟ/,'💡'],[/ฝ้า/,'⬜'],[/เฟอร์/,'🪑'],[/หิน/,'🪨'],[/ไม้|พื้น/,'🪵'],[/ม่าน/,'🪟'],[/ส่งมอบ|defect/i,'🏁'],[/แอร์/,'❄️']];
+function catFor(name){
+  name = String(name||'').trim(); if (!name) return '';
+  const ex = (S.data.planCats||[]).find(c => c === name || catName(c) === name); if (ex) return ex;
+  const e = CAT_EMOJI.find(([re]) => re.test(name)); return (e ? e[1] : '📌') + ' ' + name;
+}
+
+/* ---------- หน้านำเข้า ---------- */
+function importPlanSheet(){
+  const ps = projects(), cur = curProject() || (ps[0]||{}).id || '';
+  S.imp = { proj: cur, rows: null, w1: '', file: '' };
+  openSheet(`<h2>📥 นำเข้าตารางแผนงาน</h2>
+    <div class="hint" style="margin:-6px 0 12px">รองรับไฟล์ PDF (ที่ export จาก Google Sheets / Excel), Excel และ CSV · ตารางแบบสัปดาห์ (คอลัมน์ 1, 2, 3 … ติ๊ก X)</div>
+    <label class="impdrop" id="impDrop"><input type="file" id="impFile" accept=".pdf,.xlsx,.xls,.csv,application/pdf" hidden>
+      <b>เลือกไฟล์ หรือ ลากไฟล์มาวางที่นี่</b><small id="impFn">PDF · Excel · CSV</small></label>
+    <div id="impBody"></div>`);
+  const inp = $('impFile'), drop = $('impDrop');
+  inp.onchange = () => { if (inp.files[0]) impRead(inp.files[0]); };
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) impRead(f); });
+}
+async function impRead(f){
+  $('impFn').textContent = f.name; $('impBody').innerHTML = '<div class="loading" style="padding:24px"><span class="spin"></span>กำลังอ่านตาราง…</div>';
+  try{
+    const buf = new Uint8Array(await f.arrayBuffer());
+    let lines;
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') lines = await pdfLines(buf);
+    else if (/\.(xlsx|xls|csv)$/i.test(f.name)) lines = await sheetLines(buf, f.name);
+    else if (/^image\//.test(f.type)) throw new Error('รูปภาพยังนำเข้าไม่ได้ — ใช้ไฟล์ PDF หรือ Excel ของตารางแทน');
+    else throw new Error('ไฟล์ชนิดนี้ยังไม่รองรับ — ใช้ PDF, Excel หรือ CSV');
+    const r = parsePlanLines(lines);
+    S.imp.file = f.name;
+    S.imp.w1 = r.firstMonth >= 0 ? nextMondayOfMonth(r.firstMonth) : addDays(S.data.today, (8 - dow(S.data.today)) % 7 || 7);
+    S.imp.rows = [];
+    r.tasks.forEach(t => {
+      const runs = weekRuns(t.weeks);
+      runs.forEach((w, k) => S.imp.rows.push({ on: true, cat: t.cat, name: t.name + (runs.length > 1 ? ` (ช่วงที่ ${k+1})` : ''), team: t.team, done: t.done, w0: w[0], w1: w[1] }));
+    });
+    impRender();
+  }catch(e){ $('impBody').innerHTML = `<div class="imperr">${esc(e.message||e)}</div>`; }
+}
+function impRender(){
+  const I = S.imp, ps = projects(), rows = I.rows;
+  const teams = [...new Set(rows.map(r=>r.team).filter(Boolean))].sort((a,b)=>(TEAM_ORDER.indexOf(a)+1||90)-(TEAM_ORDER.indexOf(b)+1||90));
+  const nOn = rows.filter(r=>r.on).length, nMine = rows.filter(r=>r.on && r.team===MY_TEAM).length;
+  let html = `<div class="field"><label>ใส่ในโปรเจกต์</label><select id="impP">${ps.map(p=>`<option value="${p.id}" ${p.id===I.proj?'selected':''}>🏠 ${esc(p.name)}</option>`).join('')}<option value="__new">➕ โปรเจกต์ใหม่…</option></select></div>
+    <div class="field"><label>สัปดาห์ที่ 1 เริ่มวันจันทร์ที่</label><input type="date" id="impW1" value="${I.w1}"></div>
+    <div class="hint" style="margin:-4px 0 10px">${thai(I.w1,true)} ${I.w1.slice(0,4)*1+543} → สัปดาห์สุดท้ายจบ ${thai(wkEnd(I.w1, Math.max(...rows.map(r=>r.w1))),true)} · จันทร์–เสาร์</div>
+    <div class="impsum"><b>${nOn}</b> งาน · ทีม ${teams.map(t=>esc(t)+' '+rows.filter(r=>r.on&&r.team===t).length).join(' · ')}${nMine?` · <span class="minechip">ฉันต้องทำ ${nMine}</span>`:''}</div>
+    <div class="implist">`;
+  let cat = null;
+  rows.forEach((r, i) => {
+    if (r.cat !== cat){ cat = r.cat; html += `<div class="impcat">${esc(catFor(cat) || 'ไม่ระบุหมวด')}</div>`; }
+    html += `<div class="improw ${r.on?'':'off'}"><input type="checkbox" data-ion="${i}" ${r.on?'checked':''} aria-label="นำเข้างานนี้">
+      <div class="imain"><input class="iname" data-iname="${i}" value="${esc(r.name)}">
+      <small>สัปดาห์ ${r.w0===r.w1?r.w0:r.w0+'–'+r.w1} · ${thai(wkStart(I.w1,r.w0))} – ${thai(wkEnd(I.w1,r.w1))}${r.done?' · <b class="okc">เสร็จแล้ว</b>':''}</small></div>
+      <select data-iteam="${i}" class="iteam ${r.team===MY_TEAM?'mine':''}"><option value="">ไม่ระบุทีม</option>${[...new Set(TEAM_ORDER.concat(teams))].map(t=>`<option ${t===r.team?'selected':''}>${esc(t)}</option>`).join('')}</select></div>`;
+  });
+  html += `</div><div class="pv-row" style="margin-top:12px"><button class="btn primary" id="impGo" style="flex:1">นำเข้า ${nOn} งาน</button><button class="btn ghost" id="impX">ปิด</button></div>`;
+  $('impBody').innerHTML = html;
+  $('impP').onchange = async () => {
+    if ($('impP').value !== '__new'){ I.proj = $('impP').value; return; }
+    const n = (prompt('ชื่อโปรเจกต์ใหม่') || '').trim(); if (!n){ $('impP').value = I.proj; return; }
+    const d = await run('addProject', n); if (d){ const p = projects().find(x => x.name === n); if (p) I.proj = p.id; } impRender();
+  };
+  $('impW1').onchange = () => { let v = $('impW1').value; if (!v) return; if (dow(v) !== 1){ v = addDays(v, -((dow(v)+6)%7)); toast('ปรับเป็นวันจันทร์ของสัปดาห์นั้น'); } I.w1 = v; impRender(); };
+  $('impBody').querySelectorAll('[data-ion]').forEach(c => c.onchange = () => { rows[c.dataset.ion].on = c.checked; impRender(); });
+  $('impBody').querySelectorAll('[data-iname]').forEach(c => c.onchange = () => { rows[c.dataset.iname].name = c.value.trim() || rows[c.dataset.iname].name; });
+  $('impBody').querySelectorAll('[data-iteam]').forEach(c => c.onchange = () => { rows[c.dataset.iteam].team = c.value; impRender(); });
+  $('impX').onclick = closeSheet;
+  $('impGo').onclick = impSave;
+}
+async function impSave(){
+  const I = S.imp, list = I.rows.filter(r => r.on);
+  if (!I.proj){ toast('เลือกโปรเจกต์ก่อน'); return; }
+  if (!list.length){ toast('ยังไม่ได้เลือกงาน'); return; }
+  const go = $('impGo'); go.disabled = true; $('impX').disabled = true;
+  let ok = 0, bad = 0;
+  for (let i = 0; i < list.length; i++){
+    const r = list[i]; go.textContent = `กำลังนำเข้า ${i+1}/${list.length}…`;
+    const o = { projectId: I.proj, name: r.name, cat: catFor(r.cat), area: mkArea(r.team, ''), start: wkStart(I.w1, r.w0), end: wkEnd(I.w1, r.w1) };
+    try{ await call('addPlanTask', o); ok++; }catch(e){ bad++; }
+  }
+  const doneList = list.filter(r => r.done);
+  if (doneList.length){
+    go.textContent = 'กำลังติ๊กงานที่เสร็จแล้ว…';
+    try{
+      const d = await call('getData');
+      for (const r of doneList){
+        const p = (d.plan||[]).find(q => q.projectId === I.proj && q.name === r.name && q.start === wkStart(I.w1, r.w0) && q.status !== 'done');
+        if (p) { try{ await call('planUpdate', p.id, 'done', {}); }catch(e){} }
+      }
+    }catch(e){}
+  }
+  closeSheet(); S.tab = 'plan'; S.project = I.proj; try{ localStorage.setItem('tab','plan'); localStorage.setItem('proj', I.proj); }catch(e){} await load();
+  toast(bad ? `นำเข้า ${ok} งาน · ไม่สำเร็จ ${bad} งาน` : `นำเข้าแล้ว ${ok} งาน ✓`, 3500);
+}
+
 function planDerive(){
   const pid = curProject();
   const plan = (S.data.plan || []).filter(p => !pid || p.projectId===pid), today = S.data.today, map = {};
@@ -1432,7 +1726,7 @@ function askCard(x){
        <button class="qb" data-pa="shift" data-id="${p.id}">เลื่อน 1 วัน</button>`;
   return `<div class="qcard"><div class="ql">${lbl}${idx}</div>
     <div class="qt">${esc(p.name)} ${end?'จบแล้วไหม?':'เริ่มได้ยัง?'}</div>
-    <div class="qm">${esc(catName(p.cat))}${p.area?' · '+esc(p.area):''}</div>${wait}
+    <div class="qm">${esc(catName(p.cat))}${areaTxt(p)?' · '+esc(areaTxt(p)):''}</div>${wait}
     <div class="qacts">${btns}<button class="qb c" data-pa="dates" data-id="${p.id}" aria-label="เลือกวัน">${IC.calS}</button></div></div>`;
 }
 
@@ -1453,9 +1747,9 @@ function renderPlan(){
   $('asks').innerHTML = '';
   const pn = projName(curProject()) || 'ทุกโปรเจกต์';
   if (!D.length){
-    $('planView').innerHTML = `<div class="ph"><div><h2>แผนงาน</h2><button class="psub" id="psub">${esc(pn)} ▾</button></div><button class="fabsm" id="btnAddPlan" aria-label="เพิ่มงานในแผน">${IC.plusS}</button></div>
-      <div class="empty">ยังไม่มีแผนงานในโปรเจกต์นี้ — กด + เพื่อเพิ่ม</div>`;
-    $('btnAddPlan').onclick = addPlanSheet; $('psub').onclick = projSheet; return;
+    $('planView').innerHTML = `<div class="ph"><div><h2>แผนงาน</h2><button class="psub" id="psub">${esc(pn)} ▾</button></div><div class="phbtns"><button class="impbtn" id="btnImport">📥 นำเข้าตาราง</button><button class="fabsm" id="btnAddPlan" aria-label="เพิ่มงานในแผน">${IC.plusS}</button></div></div>
+      <div class="empty">ยังไม่มีแผนงานในโปรเจกต์นี้ — กด + เพื่อเพิ่มทีละงาน หรือ 📥 นำเข้าตารางแผนงานทั้งชุด</div>`;
+    $('btnAddPlan').onclick = addPlanSheet; $('btnImport').onclick = importPlanSheet; $('psub').onclick = projSheet; return;
   }
   const pct = progress(D);
   const first = D.reduce((m,x)=>x.p.start<m?x.p.start:m, D[0].p.start);
@@ -1496,31 +1790,31 @@ function renderPlan(){
   const dayBox = `<div class="daybox"><div class="dayhead">${S.selDay===today?'วันนี้ · ':''}${thai(S.selDay,true)}${hol?' · 🇹🇭 '+esc(hol):(isNonWork(S.selDay)&&!sel.length?' · วันหยุด':'')}</div>
     ${sel.length ? sel.map(taskRow).join('') : '<div class="hint">ไม่มีงานในแผนวันนี้</div>'}</div>`;
 
-  // หมวด
-  const cats = (S.data.planCats||[]).filter(c => D.some(x=>x.p.cat===c));
-  if (D.some(x=>!x.p.cat)) cats.push('');
-  const catHtml = cats.map((c,i) => {
-    const it = D.filter(x=>(x.p.cat||'')===c), dn = it.filter(x=>x.done).length;
+  // หมวด / ทีม
+  const catHtml = planGroups(D).map((g,i) => {
+    const it = g.items, dn = it.filter(x=>x.done).length;
     const active = it.some(x=>!x.done && x.p.start<=today);
     const cn = dn===it.length ? 'ok' : active ? 'on' : '';
     const segs = it.map(x=>`<i class="${x.done?'d':x.state==='overdue'?'l':(x.p.start<=today?'a':'')}"></i>`).join('');
-    return `<details class="catrow" ${S.catOpen&&S.catOpen[c]?'open':''} data-cat="${esc(c)}"><summary>
-      <span class="cn ${cn}">${i+1}</span><span class="cname">${esc(catName(c))}</span><span class="csegs">${segs}</span></summary>
+    const open = S.catOpen && (g.key in S.catOpen) ? S.catOpen[g.key] : g.mine;
+    return `<details class="catrow ${g.mine?'mine':''}" ${open?'open':''} data-cat="${esc(g.key)}"><summary>
+      <span class="cn ${cn}">${i+1}</span><span class="cname">${esc(g.label)}</span><span class="csegs">${segs}</span></summary>
       <div class="clist">${it.map(taskRow).join('')}</div></details>`;
   }).join('');
 
   $('planView').innerHTML = `<div class="ph"><div><h2>แผนงาน</h2>
       <button class="psub" id="psub">${esc(pn)} · ${D.length} งาน · ส่งมอบ ${thai(last)}</button></div>
-      <button class="fabsm" id="btnAddPlan" aria-label="เพิ่มงานในแผน">${IC.plusS}</button></div>
+      <div class="phbtns"><button class="impbtn" id="btnImport">📥 นำเข้าตาราง</button><button class="fabsm" id="btnAddPlan" aria-label="เพิ่มงานในแผน">${IC.plusS}</button></div></div>
     <div class="pct"><div class="big">${pct}<small>%</small></div><div class="pr">
       <div class="pl"><span>ความคืบหน้า (ถ่วงตามวันทำงาน)</span>${pct<100 && today>last ? `<span class="late">เลยส่งมอบ ${Math.round((Date.parse(today)-Date.parse(last))/86400000)} วัน</span>` : `<span>อีก ${left} วัน</span>`}</div><div class="segs">${segs}</div></div></div>
     ${isDesk() ? deskPlanHtml(D, asks, first, last) : cal}
     ${isDesk() ? '' : (S.asksAll?asks:asks.slice(0,2)).map(askCard).join('')}
     ${!isDesk() && asks.length>2 ? `<button class="qmore" data-asksall="1">${S.asksAll?'ย่อ':'ดูคำถามอีก '+(asks.length-2)+' เรื่อง'}</button>` : ''}
     ${dayBox}
+    ${isDesk() ? '' : groupToggleHtml()}
     <div class="cats">${catHtml}</div>
     <div class="plinks"><button class="btn ghost" id="btnSyncCal">ซิงค์ Google Calendar ตอนนี้</button></div>`;
-  $('btnAddPlan').onclick = addPlanSheet;
+  $('btnAddPlan').onclick = addPlanSheet; $('btnImport').onclick = importPlanSheet;
   $('psub').onclick = projSheet;
   if (isDesk()) bindGantt();
   $('planView').querySelectorAll('details.catrow').forEach(el => el.addEventListener('toggle', () => { S.catOpen = S.catOpen||{}; S.catOpen[el.dataset.cat] = el.open; }));
@@ -1532,6 +1826,7 @@ function addPlanSheet(){
     ${ps.length>1 ? `<div class="field"><label>โปรเจกต์</label><select id="aP">${ps.map(p=>`<option value="${p.id}" ${p.id===cur?'selected':''}>🏠 ${esc(p.name)}</option>`).join('')}</select></div>` : ''}
     <div class="field"><label>ชื่องาน</label><input id="aN" placeholder="เช่น ติดตั้งวอลล์เปเปอร์ห้องนอน"></div>
     <div class="field"><label>หมวด</label><select id="aC"><option value="">📌 อื่น ๆ (ไม่ระบุหมวด)</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}<option value="__new">➕ หมวดใหม่…</option></select></div>
+    <div class="field"><label>ทีม</label><select id="aT"><option value="">ไม่ระบุทีม</option>${TEAM_ORDER.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
     <div class="field"><label>พื้นที่ (ไม่ใส่ก็ได้)</label><input id="aA" placeholder="เช่น Master Bedroom"></div>
     <div class="pv-row"><div class="field" style="flex:1"><label>วันเริ่ม</label><input type="date" id="aS" value="${today}"></div>
     <div class="field" style="flex:1"><label>วันจบ</label><input type="date" id="aE" value="${today}"></div></div>
@@ -1539,14 +1834,14 @@ function addPlanSheet(){
   $('aC').onchange = () => { if ($('aC').value==='__new'){ const n=(prompt('ชื่อหมวดใหม่ (ใส่อีโมจิข้างหน้าได้ เช่น 🧱 งานพื้น)')||'').trim(); if(!n){ $('aC').selectedIndex=0; return; } const o=document.createElement('option'); o.textContent=n; o.selected=true; $('aC').insertBefore(o,$('aC').lastElementChild); } };
   $('aCancel').onclick = closeSheet;
   $('aSave').onclick = async () => {
-    const o = { projectId: $('aP') ? $('aP').value : cur, name: $('aN').value.trim(), cat: $('aC').value==='__new' ? '' : $('aC').value, area: $('aA').value.trim(), start: $('aS').value, end: $('aE').value };
+    const o = { projectId: $('aP') ? $('aP').value : cur, name: $('aN').value.trim(), cat: $('aC').value==='__new' ? '' : $('aC').value, area: mkArea($('aT').value, $('aA').value), start: $('aS').value, end: $('aE').value };
     if (!o.name || !o.start){ toast('ใส่ชื่องานและวันเริ่มก่อน'); return; }
     closeSheet(); toast('กำลังเพิ่ม…'); const d = await run('addPlanTask', o); if (d) toast('เพิ่มงานแล้ว ✓');
   };
 }
 function taskRow(x){
-  return `<div class="task"><div class="tn">${esc(x.p.name)}
-    <small>${esc(catName(x.p.cat))}${x.p.area?' · '+esc(x.p.area):''} · ${rangeTxt(x.p)}${x.dayIdx?` · วันที่ ${x.dayIdx}/${x.days.length}`:''}${(x.p.origEnd&&x.p.end!==x.p.origEnd)?' · เลื่อนจาก '+thai(x.p.origEnd):''}</small></div>
+  return `<div class="task"><div class="tn">${esc(x.p.name)}${mineChip(x.p)}
+    <small>${esc(catName(x.p.cat))}${areaTxt(x.p)?' · '+esc(areaTxt(x.p)):''} · ${rangeTxt(x.p)}${x.dayIdx?` · วันที่ ${x.dayIdx}/${x.days.length}`:''}${(x.p.origEnd&&x.p.end!==x.p.origEnd)?' · เลื่อนจาก '+thai(x.p.origEnd):''}</small></div>
     ${stChip(x)}<button class="more" data-ptask="${x.p.id}" aria-label="เมนู">⋯</button></div>`;
 }
 function planAct(id, action, arg){
@@ -1575,7 +1870,7 @@ function planMenu(id){
   const p = S.data.plan.find(x=>x.id===id); if (!p) return;
   const x = planDerive().find(y=>y.p.id===id);
   openSheet(`<h2>${catEmoji(p.cat)} ${esc(p.name)}</h2>
-    <div class="hint" style="margin:-6px 0 12px">${esc(p.area)} · ${rangeTxt(p)} · ${x.days.length} วันทำงาน ${x.depsOpen.length?'<br>⚠️ รอ: '+x.depsOpen.map(d=>esc(d.name)).join(', '):''}</div>
+    <div class="hint" style="margin:-6px 0 12px">${areaTxt(p)?esc(areaTxt(p))+' · ':''}${rangeTxt(p)} · ${x.days.length} วันทำงาน ${x.depsOpen.length?'<br>⚠️ รอ: '+x.depsOpen.map(d=>esc(d.name)).join(', '):''}</div>
     <div class="menu">
       ${p.status!=='doing'&&p.status!=='done'?'<button data-m="start">▶ เริ่มแล้ว</button>':''}
       ${p.status!=='done'?'<button data-m="done">✅ จบแล้ว</button>':''}
@@ -1722,20 +2017,18 @@ function deskPlanHtml(D, asks, first, last){
     head += `<div class="gd ${isNonWork(d)?'off':''} ${d===today?'now':''}">${m?`<span class="gm">${MON[Number(d.slice(5,7))-1]}</span>`:'&nbsp;'}<b>${Number(d.slice(8))}</b>${H[dow(d)]}</div>`; });
   head += '</div>';
   const bg = `<div class="gbg gr"><span></span>${days.map(d=>`<i class="${d===today?'now':isNonWork(d)?'off':''}" title="${esc((S.data.holidayNames||{})[d]||'')}"></i>`).join('')}</div>`;
-  const cats = (S.data.planCats||[]).filter(c => D.some(x=>x.p.cat===c));
-  if (D.some(x=>!x.p.cat)) cats.push('');
   let rows = '';
-  cats.forEach((c,ci) => {
-    rows += `<div class="gr gcat"><div class="gname"><span class="cn">${ci+1}</span><span>${esc(catName(c))}</span></div></div>`;
-    D.filter(x=>(x.p.cat||'')===c).forEach(x => {
+  planGroups(D).forEach((g,ci) => {
+    rows += `<div class="gr gcat ${g.mine?'mine':''}"><div class="gname"><span class="cn">${ci+1}</span><span>${esc(g.label)}</span></div></div>`;
+    g.items.forEach(x => {
       const a = Math.max(0, ix(x.p.start)), b = ix(x.p.end) < 0 ? days.length-1 : ix(x.p.end);
       const s = x.done ? 'done' : x.state==='upcoming' && x.p.status!=='doing' ? 'todo' : x.state;
       rows += `<div class="gr grow"><div class="gname" title="${esc(x.p.name)}"><span>${esc(x.p.name)}</span></div>
-        <div class="gbar s-${s}" style="grid-column:${a+2}/${b+3}" data-gbar="${x.p.id}" title="${esc(x.p.name)} · ${rangeTxt(x.p)}">${esc(shortName(x.p.name))}</div></div>`;
+        <div class="gbar s-${s} ${teamOf(x.p)===MY_TEAM?'mine':''}" style="grid-column:${a+2}/${b+3}" data-gbar="${x.p.id}" title="${esc(x.p.name)} · ${rangeTxt(x.p)}">${esc(shortName(x.p.name))}</div></div>`;
     });
   });
   return `${asks.length?`<div class="pasks">${asks.map(askCard).join('')}</div>`:''}
-    <div class="gtip">ลากแถบเพื่อเลื่อนวัน (ข้ามเสาร์-อาทิตย์/วันหยุดให้เอง) · คลิกแถบเพื่อเปิดเมนู</div>
+    ${groupToggleHtml()}<div class="gtip">ลากแถบเพื่อเลื่อนวัน (ข้ามเสาร์-อาทิตย์/วันหยุดให้เอง) · คลิกแถบเพื่อเปิดเมนู</div>
     <div class="gwrap"><div class="gantt" style="--n:${days.length}">${head}<div class="gbody">${bg}${rows}</div></div></div>
     <div class="glegend"><span><i class="d"></i>เสร็จแล้ว</span><span><i class="a"></i>กำลังทำ</span><span><i class="l"></i>เลยกำหนด</span><span><i></i>ยังไม่เริ่ม</span><span><i class="h"></i>วันหยุด / เสาร์-อาทิตย์</span></div>`;
 }
