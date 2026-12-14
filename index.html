@@ -353,6 +353,10 @@
   /* ---------- toast ---------- */
   #toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;max-width:90vw;min-height:48px;display:flex;align-items:center;padding:0 20px;border-radius:var(--r-pill);background:rgba(26,23,20,.88);color:#fff;font-size:14px;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
   #toast.show{opacity:1}
+  #toast.withbtn{pointer-events:auto;gap:12px;padding:0 8px 0 20px}
+  #toast.withbtn span{white-space:nowrap}
+  #toast .tbtn{flex:none;white-space:nowrap;border:0;border-radius:var(--r-pill);background:#fff;color:#1a1714;font:inherit;font-size:14px;font-weight:700;min-height:36px;padding:0 16px;cursor:pointer}
+  .hrow .hundo{margin-top:6px;border:1px solid var(--edge,rgba(0,0,0,.12));background:var(--glass,#fff);border-radius:var(--r-pill,99px);font:inherit;font-size:13px;font-weight:600;min-height:36px;padding:0 14px;cursor:pointer;color:inherit}
 
   /* ---------- แถบล่าง ---------- */
   .nav{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));z-index:15;display:flex;justify-content:center;pointer-events:none}
@@ -685,7 +689,28 @@ function showSetup(msg){
 }
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), ms||2200); }
+function toast(msg, ms){ const t=$('toast'); t.classList.remove('withbtn'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), ms||2200); }
+/* แถบแจ้งผลพร้อมปุ่มเลิกทำ (ย้อนเฉพาะสิ่งที่ AI เพิ่งบันทึก) */
+function toastUndo(msg, undoId){
+  const t=$('toast'); t.innerHTML=`<span>${esc(msg)}</span><button class="tbtn" type="button">เลิกทำ</button>`; t.classList.add('show','withbtn');
+  t.querySelector('.tbtn').onclick = () => { t.classList.remove('show','withbtn'); undoAi(undoId); };
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show','withbtn'), 10000);
+}
+async function undoAi(undoId){
+  toast('กำลังเลิกทำ…', 8000);
+  const d = await run('undoApply', undoId);
+  if (!d) return;
+  render();
+  const u = d.undone || {};
+  toast(u.skip ? `เลิกทำแล้ว ${u.done} รายการ · ข้าม ${u.skip} รายการที่มีคนแก้ต่อแล้ว` : 'เลิกทำแล้ว ✓', 4500);
+}
+function canUndo(a){
+  if (a.kind !== 'ai' || !a.ref) return false;
+  if (Date.now() - Date.parse(a.time) > 24*3600*1000) return false;
+  if (acts().some(x => x.kind === 'undo' && x.ref === a.ref)) return false;
+  const me = S.data && S.data.settings && S.data.settings.team && S.data.settings.team.me;
+  return !me || me.owner || me.name === a.who;
+}
 const IC = {
   spark:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>',
   check:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 7 2 2 3-3M4 16l2 2 3-3M13 8h7M13 17h7"/></svg>',
@@ -1198,8 +1223,9 @@ function historySheet(o){
     let day = '', html = '';
     list.forEach(a => { const d = isoToYmd(a.time);
       if (d !== day){ day = d; html += `<div class="hday">${d === S.data.today ? 'วันนี้' : thai(d, true)}</div>`; }
-      html += `<div class="hrow"><span class="av">${esc(initial(a.who))}</span><div class="hx"><b>${esc(a.who)}</b> ${esc(a.text)}<small>${hhmm(a.time)} น.</small></div></div>`; });
+      html += `<div class="hrow"><span class="av">${esc(initial(a.who))}</span><div class="hx"><b>${esc(a.who)}</b> ${esc(a.text)}<small>${hhmm(a.time)} น.</small>${canUndo(a) ? `<button class="hundo" data-hundo="${esc(a.ref)}">↶ เลิกทำการบันทึกนี้</button>` : ''}</div></div>`; });
     $('histList').innerHTML = html || '<div class="hint" style="padding:16px 0">ยังไม่มีประวัติ — เริ่มบันทึกตั้งแต่ตอนนี้เป็นต้นไป</div>';
+    $('histList').querySelectorAll('[data-hundo]').forEach(b => b.onclick = () => { if (!confirm('ย้อนเฉพาะสิ่งที่ AI บันทึกในรอบนี้? (ถ้ามีคนแก้ต่อแล้ว จะข้ามส่วนนั้น)')) return; closeSheet(); undoAi(b.dataset.hundo); });
     $('sheet').querySelectorAll('[data-hwho]').forEach(b => b.classList.toggle('on', b.dataset.hwho === (who||'')));
   };
   openSheet(`<h2>🕘 ประวัติการแก้ไข</h2>${o.title ? `<div class="hint" style="margin:-6px 0 10px">${esc(o.title)}</div>` : ''}
@@ -1365,10 +1391,12 @@ async function autoApply(cardTopic){
   S.preview=null; S.pvWarn=''; S.images=[]; renderThumbs(); render();
   if (cardTopic){
     const t = S.data.topics.find(x=>x.id===cardTopic.id);
-    toast(t && t.date && t.date!==before ? `เลื่อนเป็น ${thai(t.date,true)} ✓` : 'อัปเดตแล้ว ✓', 3500);
+    const m = t && t.date && t.date!==before ? `เลื่อนเป็น ${thai(t.date,true)} ✓` : 'อัปเดตแล้ว ✓';
+    if (d.undo) toastUndo(m, d.undo.id); else toast(m, 3500);
   } else {
     ta.value=''; ta.style.height='';
-    toast([nNew?`เพิ่ม ${nNew} หัวข้อ`:'', nUp?`อัปเดต ${nUp} เรื่อง`:''].filter(Boolean).join(' · ') + ' ✓ · ผิดตรงไหนกด ⋯ ที่การ์ดเพื่อแก้', 4500);
+    const m = [nNew?`เพิ่ม ${nNew} หัวข้อ`:'', nUp?`อัปเดต ${nUp} เรื่อง`:''].filter(Boolean).join(' · ') + ' ✓';
+    if (d.undo) toastUndo(m, d.undo.id); else toast(m + ' · ผิดตรงไหนกด ⋯ ที่การ์ดเพื่อแก้', 4500);
   }
   return true;
 }
@@ -1376,7 +1404,7 @@ async function savePreview(){
   const items = pvItems();
   const b = $('pvSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>กำลังบันทึก';
   const d = await run('applyItems', items, S.pvProj || curProject());
-  if (d){ S.preview=null; S.pvWarn=''; S.images=[]; ta.value=''; ta.style.height=''; renderThumbs(); render(); toast('บันทึกแล้ว ✓'); window.scrollTo({top:0,behavior:'smooth'}); }
+  if (d){ S.preview=null; S.pvWarn=''; S.images=[]; ta.value=''; ta.style.height=''; renderThumbs(); render(); if (d.undo) toastUndo('บันทึกแล้ว ✓', d.undo.id); else toast('บันทึกแล้ว ✓'); window.scrollTo({top:0,behavior:'smooth'}); }
   else { b.disabled=false; b.textContent='✅ ลองบันทึกอีกครั้ง'; }
 }
 
